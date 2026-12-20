@@ -33,15 +33,15 @@
 |----------|--------------------------------|--------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------|-------------|
 | **TASK-05** | Étudier `nba_api`               | Comprendre les endpoints disponibles.                                    | Lister les fonctions utiles (ex : `leaguegamelog`, `playergamelog`).                         | ✅ Terminé    |
 | **TASK-06** | Créer `nba_client.py`           | Récupérer les données des joueurs et matchs.                             | Implémenter des fonctions pour :<br>- Lister les joueurs actifs.<br>- Récupérer les stats d'un joueur.<br>- Récupérer le calendrier NBA. | ⏳ En cours   |
-| **TASK-07** | Tester `nba_client.py`          | Vérifier que les données sont récupérées correctement.                  | Écrire des tests unitaires pour valider les appels à `nba_api`.                               | ⏳ En cours   |
-| **TASK-08** | Implémenter `cache.py`          | Mettre en cache les données pour éviter les appels répétés.              | Sauvegarder les données en JSON (ex : `data/cache/players.json`) et les recharger si nécessaire. | ⏳ En cours   |
+| **TASK-07** | Tester `nba_client.py`          | Vérifier que les données sont récupérées correctement.                  | Écrire des tests unitaires pour valider les appels à `nba_api`.                               | ✅ Terminé   |
+| **TASK-08** | Implémenter `cache.py`          | Mettre en cache les données pour éviter les appels répétés.              | Sauvegarder les données en JSON (ex : `data/cache/players.json`) et les recharger si nécessaire. | ✅ Terminé   |
 
 ---
 
 ## **📌 Étape 3 : Modélisation des Données**
 | ID       | Titre                          | Objectif                                                                 | Description                                                                                     | Statut      |
 |----------|--------------------------------|--------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------|-------------|
-| **TASK-09** | Créer `models/player.py`        | Modèle `Player` avec ses attributs et méthodes.                          | Définir une classe `Player` avec :<br>- `id`, `name`, `team`<br>- `stats` (dictionnaire de moyennes)<br>- `last_selected_date` (pour le cooldown)<br>- Méthode `is_available(today)` pour vérifier le cooldown. | ❌ À faire   |
+| **TASK-09** | Créer `models/player.py`        | Modèle `Player` avec ses attributs et méthodes.                          | Définir une classe `Player` avec :<br>- `id`, `name`, `team`<br>- `stats` (dictionnaire de moyennes)<br>- `last_selected_date` (pour le cooldown)<br>- Méthode `is_available(today)` pour vérifier le cooldown. | ⏳ En cours   |
 | **TASK-10** | Créer `models/team.py`          | Modèle `Team` (optionnel).                                               | Si besoin, modéliser les équipes pour filtrer les joueurs par équipe.                        | ❌ À faire   |
 | **TASK-11** | Tester les modèles              | Valider les classes `Player` et `Team`.                                  | Écrire des tests pour les méthodes des modèles (ex : `is_available`).                         | ❌ À faire   |
 
@@ -50,7 +50,7 @@
 ## **📌 Étape 4 : Logique Métier (Cœur de l'Application)**
 | ID       | Titre                          | Objectif                                                                 | Description                                                                                     | Statut      |
 |----------|--------------------------------|--------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------|-------------|
-| **TASK-12** | Implémenter `scorer.py`         | Calculer les points TTFL pour un joueur.                                | Définir la formule de calcul des points (ex : `PTS + REB + AST + STL + BLK - TO`).            | ❌ À faire   |
+| **TASK-12** | Implémenter `scorer.py`         | Calculer les points TTFL pour un joueur.                                | Définir la formule de calcul des points (ex : `PTS + REB + AST + STL + BLK - TO`).            | ✅ Terminé   |
 | **TASK-13** | Implémenter les moyennes glissantes | Calculer les moyennes sur N matchs pour chaque joueur.               | Ajouter une méthode dans `Player` ou `scorer.py` pour calculer la moyenne mobile.             | ❌ À faire   |
 | **TASK-14** | Implémenter `selector.py`        | Algorithme de sélection du meilleur joueur disponible.                 | Créer une fonction `select_best_player(today, players)` qui :<br>- Filtre les joueurs disponibles (cooldown + match aujourd'hui).<br>- Trie par moyenne glissante ou score TTFL.<br>- Retourne le meilleur choix. | ❌ À faire   |
 | **TASK-15** | Tester la logique métier        | Valider `scorer.py` et `selector.py`.                                    | Écrire des tests pour les fonctions de calcul et de sélection.                                | ❌ À faire   |

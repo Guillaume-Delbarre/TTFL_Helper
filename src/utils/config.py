@@ -14,6 +14,7 @@ LOGS_DIR = BASE_DIR / "logs"
 PLAYERS_JSON_PATH = CACHE_DIR / "players.json"
 GAMES_JSON_PATH = CACHE_DIR / "games_{season}.json"  # À formater avec la saison
 GAME_STATS_DIR = CACHE_DIR / "game_stats"
+LAST_UPDATE_GAMES_FILE = CACHE_DIR / "last_update_games.txt"
 GAME_STATS_JSON_PATH = GAME_STATS_DIR / "game_stats_{game_id}.json"  # À formater avec game_id
 
 # Base de données SQLite
