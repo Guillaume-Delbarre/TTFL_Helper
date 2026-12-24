@@ -2,15 +2,17 @@ from datetime import datetime
 
 class Player:
 
-    def __init__(self,player_id: int, name: str = ""):
-        """Initialise un joueur avec son id
+    def __init__(self, player_id: int, name: str = "", team_id: int = None):
+        """Initialise un joueur avec son id, son nom et son équipe.
 
         Args:
-            player_id: ID unique du joueur utilisé par l'api
-            name: Nom complet du joueur
+            player_id: ID unique du joueur utilisé par l'API.
+            name: Nom complet du joueur.
+            team_id: ID de l'équipe du joueur.
         """
         self.player_id = player_id
         self.name = name
+        self.team_id = team_id
         self.stats = []
         self.scores = []
         self.is_sorted = True

@@ -1,3 +1,6 @@
+import pandas as pd
+from datetime import datetime, timedelta
+
 from src.utils.config import NBA_SEASON
 from src.api.nba_client import NBAClient
 from src.models.player import Player
@@ -37,7 +40,7 @@ class TTFLHelper:
 
         # Récupère les matchs et les stats
         logger.info("Chargement des matchs...")
-        games_df = self.client.get_all_games()
+        games_df = self.client.get_all_played_games()
         logger.info(f"Nombre de matchs récupérés : {len(games_df)}")
 
         for _, game in games_df.iterrows():
@@ -124,11 +127,136 @@ class TTFLHelper:
 
             print(f"{idx:<5} | {player_name:<25} | {avg_ttfl:<12.2f}")
 
+    def get_players_for_date(self, date: str) -> List[Dict]:
+        """Récupère les joueurs des équipes qui jouent à une date donnée, triés par moyenne TTFL.
+
+        Args:
+            date: Date au format YYYY-MM-DD.
+
+        Returns:
+            List[Dict]: Liste de dictionnaires avec les infos des joueurs et leur moyenne TTFL.
+        """
+        if not self._is_data_loaded:
+            self.load_data()
+
+        # Récupère tous les matchs à venir
+        upcoming_games_df = self.client.get_all_games()
+
+        # Convertit la colonne gameDate en format YYYY-MM-DD
+        upcoming_games_df["gameDate"] = pd.to_datetime(upcoming_games_df["gameDate"]).dt.strftime("%Y-%m-%d")
+
+        # Filtre les matchs pour la date spécifiée
+        games_on_date = upcoming_games_df[upcoming_games_df["gameDate"] == date]
+
+        if games_on_date.empty:
+            logger.warning(f"Aucun match trouvé pour la date {date}.")
+            return []
+
+        # Récupère les IDs des équipes qui jouent ce jour-là
+        team_ids = set()
+        for _, game in games_on_date.iterrows():
+            team_ids.add(game["homeTeam_teamId"])
+            team_ids.add(game["awayTeam_teamId"])
+
+        # Récupère les joueurs des équipes qui jouent ce jour-là
+        players_for_date = []
+        for player_id, player in self.players.items():
+            if player.team_id in team_ids:
+                avg_ttfl = player.calculate_moving_average_ttfl(n_games=-1)  # Moyenne sur toute la saison
+                players_for_date.append({
+                    "player_id": player_id,
+                    "player": player,
+                    "avg_ttfl": avg_ttfl,
+                })
+
+        # Trie par moyenne TTFL décroissante
+        players_for_date.sort(key=lambda x: x["avg_ttfl"], reverse=True)
+
+        return players_for_date
+
+    def display_players_for_date(self, date: str = None, n_days: int = 7) -> None:
+        """Affiche les 10 meilleurs joueurs pour chaque jour dans une plage de dates.
+
+        Args:
+            date: Date de début au format YYYY-MM-DD. Par défaut, aujourd'hui.
+            n_days: Nombre de jours à considérer (par défaut, 7).
+        """
+        if date is None:
+            date = datetime.now().strftime("%Y-%m-%d")
+
+        end_date = (datetime.strptime(date, "%Y-%m-%d") + timedelta(days=n_days - 1)).strftime("%Y-%m-%d")
+
+        logger.info(f"Affichage des joueurs pour la période du {date} au {end_date}.")
+
+        # Récupère tous les matchs à venir
+        upcoming_games_df = self.client.get_all_games()
+        upcoming_games_df["gameDate"] = pd.to_datetime(upcoming_games_df["gameDate"]).dt.strftime("%Y-%m-%d")
+
+        # Filtre les dates uniques dans la période
+        dates_in_period = upcoming_games_df[
+            (upcoming_games_df["gameDate"] >= date) &
+            (upcoming_games_df["gameDate"] <= end_date)
+        ]["gameDate"].unique()
+
+        if len(dates_in_period) == 0:
+            print(f"Aucun match trouvé entre le {date} et le {end_date}.")
+            return
+
+        # Pour chaque date, récupère les joueurs et affiche les 10 meilleurs
+        for game_date in sorted(dates_in_period):
+            players_for_date = self.get_players_for_date(game_date)
+
+            if not players_for_date:
+                print(f"\n📅 Aucun joueur trouvé pour le {game_date}.")
+                continue
+
+            # Prend les 10 meilleurs joueurs
+            top_10_players = players_for_date[:10]
+
+            print(f"\n📅 Top 10 joueurs pour le {game_date} 📅\n")
+            print(f"{'Rang':<5} | {'Joueur':<25} | {'Moyenne TTFL':<12}")
+            print("-" * 55)
+
+            for idx, player_data in enumerate(top_10_players, 1):
+                player = player_data["player"]
+                avg_ttfl = player_data["avg_ttfl"]
+                player_name = f"{player.name}"
+
+                print(f"{idx:<5} | {player_name:<25} | {avg_ttfl:<12.2f}")
+
 def main():
+    import argparse
+
+    parser = argparse.ArgumentParser(description="TTFL Helper - Optimiseur de choix de joueurs pour la TTFL.")
+    parser.add_argument(
+        "--date",
+        type=str,
+        default=None,
+        help="Date de début au format YYYY-MM-DD (par défaut, aujourd'hui)."
+    )
+    parser.add_argument(
+        "--days",
+        type=int,
+        default=7,
+        help="Nombre de jours à considérer (par défaut, 7)."
+    )
+    parser.add_argument(
+        "--top",
+        type=int,
+        default=10,
+        help="Nombre de joueurs à afficher pour la moyenne saisonnière (par défaut, 10)."
+    )
+
+    args = parser.parse_args()
+
     logger.info("Démarrage de TTFL Helper...")
     helper = TTFLHelper()
-    logger.info("Affichage des meilleurs joueurs...")
-    helper.display_top_players()
+
+    if args.date or args.days != 7:
+        helper.display_players_for_date(date=args.date, n_days=args.days)
+    else:
+        helper.display_top_players(top_n=args.top)
+
     logger.info("Fin de l'exécution.")
 
 if __name__ == "__main__":

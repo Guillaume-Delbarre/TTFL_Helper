@@ -1,6 +1,6 @@
 from typing import Dict, List, Optional
 
-# Schéma pour un match (retour de get_all_games)
+# Schéma pour un match (retour de get_all_played_games)
 GAME_SCHEMA: Dict[str, str] = {
     "SEASON_ID": "ID de la saison (ex: 22026)",
     "TEAM_ID": "ID de l'équipe (ex: 1610612738)",
@@ -71,4 +71,14 @@ PLAYER_GAME_STATS_SCHEMA: Dict[str, str] = {
     "plusMinusPoints": "Différence de points (+/-) pendant que le joueur était sur le terrain",
     "homeTeamId": "ID de l'équipe à domicile",
     "awayTeamId": "ID de l'équipe à l'extérieur",
+}
+
+# Schéma pour un match à venir (retour de get_all_games via ScheduleLeagueV2)
+UPCOMING_GAME_SCHEMA: Dict[str, str] = {
+    "homeTeam_teamId": "ID de l'équipe à domicile (ex: 1610612744)",
+    "homeTeam_teamTricode": "Code court de l'équipe à domicile (ex: 'GSW')",
+    "awayTeam_teamId": "ID de l'équipe à l'extérieur (ex: 1610612758)",
+    "awayTeam_teamTricode": "Code court de l'équipe à l'extérieur (ex: 'SAC')",
+    "gameDate": "Date et heure du match (format: MM/DD/YYYY HH:MM:SS)",
+    "gameId": "ID unique du match (ex: '0012600014')",
 }

@@ -11,9 +11,9 @@ def test_get_all_players(client):
     assert isinstance(players, list)
     assert len(players) > 0
 
-def test_get_all_games(client):
+def test_get_all_played_games(client):
     """Test de la fonction de récupération des matchs"""
-    games = client.get_all_games()
+    games = client.get_all_played_games()
     assert not games.empty
 
 def test_get_game_stats(client):

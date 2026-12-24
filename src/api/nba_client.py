@@ -27,9 +27,8 @@ class NBAClient:
         """
         logger.info("Récupération de la liste des joueurs via l'api NBA")
         try :
-            games = players.get_active_players()
-            played_games = games[games["WL"].notna()]
-            return played_games
+            nba_players = players.get_active_players()
+            return nba_players
         except Exception as e:
             logger.error(f"Erreur lors de la récupération des joueurs: {e}")
             return []
@@ -54,7 +53,7 @@ class NBAClient:
             save_to_cache(players_dict, PLAYERS_JSON_PATH)
             return players_dict
 
-    def get_all_games_from_api(self) -> pd.DataFrame:
+    def get_all_played_games_from_api(self) -> pd.DataFrame:
         """Récupère tous les matchs de la saison via l'api.
         Schéma du retour : voir src/api/schemas.py (GAME_SCHEMA).
 
@@ -72,13 +71,13 @@ class NBAClient:
             logger.error(f"Erreur lors de la récupération des joueurs: {e}")
             return pd.DataFrame()
     
-    def get_all_games(self) -> pd.DataFrame:
+    def get_all_played_games(self) -> pd.DataFrame:
         """Récupère tous les matchs de la saison (avec cache).
 
         Returns:
             pd.DataFrame: DataFrame avec les informations sur les matchs.
         """
-        games_file = GAMES_JSON_PATH.parent / f"games_{self.season.replace('-', '_')}.json"
+        games_file = GAMES_JSON_PATH.parent / f"played_games_{self.season.replace('-', '_')}.json"
         logger.info("Récupération de tous les matchs de la saison")
 
         # Vérifie si le cache est à jour
@@ -104,7 +103,7 @@ class NBAClient:
 
         # Sinon, récupère depuis l'API
         else :
-            games = self.get_all_games_from_api()
+            games = self.get_all_played_games_from_api()
             save_to_cache(games, games_file)
             # Met à jour la date de dernière mise à jour
             with open(LAST_UPDATE_GAMES_FILE, "w") as f:
@@ -154,3 +153,46 @@ class NBAClient:
             box_score = self.get_game_stats_from_api(game_id=game_id)
             save_to_cache(box_score, game_stats_file)
             return box_score
+
+    def get_all_games_from_api(self) -> pd.DataFrame:
+        """Récupère tous les matchs de la saison via l'API ScheduleLeagueV2.
+
+        Returns:
+            pd.DataFrame: DataFrame avec les informations sur tous les matchs de la saison.
+        """
+        logger.info("Récupération de tous les matchs de la saison via l'API ScheduleLeagueV2.")
+
+        try:
+            schedule = scheduleleaguev2.ScheduleLeagueV2(
+                season=self.season,
+                league_id="00"  # NBA
+            ).get_data_frames()[0]
+
+            # Sélectionne uniquement les colonnes utiles
+            games = schedule[["homeTeam_teamId", "homeTeam_teamTricode", "awayTeam_teamId", "awayTeam_teamTricode", "gameDate", "gameId"]]
+
+            return games
+        except Exception as e:
+            logger.error(f"Erreur lors de la récupération des matchs: {e}")
+            return pd.DataFrame()
+
+    def get_all_games(self) -> pd.DataFrame:
+        """Récupère tous les matchs de la saison (avec cache).
+
+        Returns:
+            pd.DataFrame: DataFrame avec les informations sur tous les matchs de la saison.
+        """
+        games_file = GAMES_JSON_PATH.parent / f"games_{self.season.replace('-', '_')}.json"
+        logger.info("Récupération de tous les matchs à venir de la saison.")
+
+        # Vérifie si les matchs sont déjà en cache
+        cached_games = load_from_cache(games_file, as_dataframe=True)
+        if cached_games is not None:
+            logger.info("Matchs à venir chargés depuis le cache.")
+            return cached_games
+
+        # Sinon, récupère depuis l'API
+        else:
+            games = self.get_all_games_from_api()
+            save_to_cache(games, games_file)
+            return games
