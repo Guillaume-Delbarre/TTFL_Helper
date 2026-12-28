@@ -1,5 +1,6 @@
 import pandas as pd
 from datetime import datetime, timedelta
+from typing import Dict, List, Optional
 
 from src.utils.config import NBA_SEASON
 from src.api.nba_client import NBAClient
@@ -9,7 +10,7 @@ from src.utils.logger import logger
 class TTFLHelper:
     """Classe principale pour gérer la logique TTFL : récupération des données, calcul des scores, et affichage."""
 
-    def __init__(self,season: str = NBA_SEASON):
+    def __init__(self, season: str = NBA_SEASON):
         """
         Initialise le helper TTFL.
 
@@ -34,9 +35,23 @@ class TTFLHelper:
 
         for player_data in players_data:
             player_id = player_data["id"]
-            name = player_data.get("full_name", "") 
-            self.players[player_id] = Player(player_id=player_id, name=name)
-            logger.debug(f"Joueur {player_id} ({name}) initialisé.")
+            name = player_data.get("full_name", "")
+            team_id = player_data.get("team_id")
+            team_abbreviation = player_data.get("team_abbreviation", "")
+            team_name = player_data.get("team_name", "")
+            position = player_data.get("position", "")
+            jersey_number = player_data.get("jersey_number", "")
+
+            self.players[player_id] = Player(
+                player_id=player_id,
+                name=name,
+                team_id=team_id,
+                team_abbreviation=team_abbreviation,
+                team_name=team_name,
+                position=position,
+                jersey_number=jersey_number,
+            )
+            logger.debug(f"Joueur {player_id} ({name}) initialisé avec l'équipe {team_id}.")
 
         # Récupère les matchs et les stats
         logger.info("Chargement des matchs...")
@@ -68,7 +83,7 @@ class TTFLHelper:
         self._is_data_loaded = True
         logger.info("Données chargées avec succès.")
 
-    def get_top_players(self, n_games: int = -1, top_n: int = 10) -> List[Dict] :
+    def get_top_players(self, n_games: int = -1, top_n: int = 10) -> List[Dict]:
         """
         Récupère les meilleurs joueurs classés par moyenne TTFL sur les N derniers matchs.
 
@@ -97,7 +112,7 @@ class TTFLHelper:
 
         # Retourne les top N joueurs
         return players_with_avg[:top_n]
-    
+
     def display_top_players(self, n_games: int = -1, top_n: int = 10) -> None:
         """
         Affiche les meilleurs joueurs classés par moyenne TTFL.
@@ -112,29 +127,31 @@ class TTFLHelper:
             print("Aucun joueur trouvé.")
             return
 
-        if n_games == -1 :
+        if n_games == -1:
             detail = "(sur tous les matchs de la saison)"
-        else :
+        else:
             detail = f"(sur les {n_games} derniers matchs)"
         print(f"\n🏀 Top {top_n} joueurs par moyenne TTFL {detail} 🏀\n")
-        print(f"{'Rang':<5} | {'Joueur':<25} | {'Moyenne TTFL':<12}")
-        print("-" * 55)
+        print(f"{'Rang':<5} | {'Joueur':<25} | {'Équipe':<10} | {'Moyenne TTFL':<12}")
+        print("-" * 65)
 
         for idx, player_data in enumerate(top_players, 1):
             player = player_data["player"]
             avg_ttfl = player_data["avg_ttfl"]
             player_name = f"{player.name}"
+            team_abbreviation = player.team_abbreviation if player.team_abbreviation else "N/A"
 
-            print(f"{idx:<5} | {player_name:<25} | {avg_ttfl:<12.2f}")
+            print(f"{idx:<5} | {player_name:<25} | {team_abbreviation:<10} | {avg_ttfl:<12.2f}")
 
     def get_players_for_date(self, date: str) -> List[Dict]:
         """Récupère les joueurs des équipes qui jouent à une date donnée, triés par moyenne TTFL.
+        Inclut également l'équipe adverse pour chaque joueur.
 
         Args:
             date: Date au format YYYY-MM-DD.
 
         Returns:
-            List[Dict]: Liste de dictionnaires avec les infos des joueurs et leur moyenne TTFL.
+            List[Dict]: Liste de dictionnaires avec les infos des joueurs, leur moyenne TTFL et l'équipe adverse.
         """
         if not self._is_data_loaded:
             self.load_data()
@@ -152,21 +169,42 @@ class TTFLHelper:
             logger.warning(f"Aucun match trouvé pour la date {date}.")
             return []
 
-        # Récupère les IDs des équipes qui jouent ce jour-là
-        team_ids = set()
+        # Crée un dictionnaire pour mapper les team_id aux matchs
+        # Chaque entrée contient : {team_id: {"home_or_away": "home" ou "away", "opponent_id": team_id_adverse}}
+        team_to_match = {}
         for _, game in games_on_date.iterrows():
-            team_ids.add(game["homeTeam_teamId"])
-            team_ids.add(game["awayTeam_teamId"])
+            home_team_id = game["homeTeam_teamId"]
+            away_team_id = game["awayTeam_teamId"]
+            home_team_abbreviation = game["homeTeam_teamTricode"]
+            away_team_abbreviation = game["awayTeam_teamTricode"]
+
+            # Pour l'équipe à domicile, l'adversaire est l'équipe à l'extérieur
+            team_to_match[home_team_id] = {
+                "home_or_away": "home",
+                "opponent_id": away_team_id,
+                "opponent_abbreviation": away_team_abbreviation,
+            }
+
+            # Pour l'équipe à l'extérieur, l'adversaire est l'équipe à domicile
+            team_to_match[away_team_id] = {
+                "home_or_away": "away",
+                "opponent_id": home_team_id,
+                "opponent_abbreviation": home_team_abbreviation,
+            }
 
         # Récupère les joueurs des équipes qui jouent ce jour-là
         players_for_date = []
         for player_id, player in self.players.items():
-            if player.team_id in team_ids:
+            if player.team_id in team_to_match:
+                match_info = team_to_match[player.team_id]
                 avg_ttfl = player.calculate_moving_average_ttfl(n_games=-1)  # Moyenne sur toute la saison
                 players_for_date.append({
                     "player_id": player_id,
                     "player": player,
                     "avg_ttfl": avg_ttfl,
+                    "opponent_id": match_info["opponent_id"],
+                    "opponent_abbreviation": match_info["opponent_abbreviation"],
+                    "home_or_away": match_info["home_or_away"],
                 })
 
         # Trie par moyenne TTFL décroissante
@@ -176,6 +214,7 @@ class TTFLHelper:
 
     def display_players_for_date(self, date: str = None, n_days: int = 7) -> None:
         """Affiche les 10 meilleurs joueurs pour chaque jour dans une plage de dates.
+        Inclut l'équipe du joueur et l'équipe adverse.
 
         Args:
             date: Date de début au format YYYY-MM-DD. Par défaut, aujourd'hui.
@@ -214,15 +253,21 @@ class TTFLHelper:
             top_10_players = players_for_date[:10]
 
             print(f"\n📅 Top 10 joueurs pour le {game_date} 📅\n")
-            print(f"{'Rang':<5} | {'Joueur':<25} | {'Moyenne TTFL':<12}")
-            print("-" * 55)
+            print(f"{'Rang':<5} | {'Joueur':<25} | {'Équipe':<6} | {'vs':<3} | {'Adversaire':<10} | {'Moyenne TTFL':<12}")
+            print("-" * 80)
 
             for idx, player_data in enumerate(top_10_players, 1):
                 player = player_data["player"]
                 avg_ttfl = player_data["avg_ttfl"]
                 player_name = f"{player.name}"
+                team_abbreviation = player.team_abbreviation if player.team_abbreviation else "N/A"
+                opponent_abbreviation = player_data["opponent_abbreviation"]
+                home_or_away = player_data["home_or_away"]
 
-                print(f"{idx:<5} | {player_name:<25} | {avg_ttfl:<12.2f}")
+                # Affiche "vs" ou "@" en fonction de si le joueur est à domicile ou à l'extérieur
+                vs_symbol = "vs" if home_or_away == "home" else "@"
+
+                print(f"{idx:<5} | {player_name:<25} | {team_abbreviation:<6} | {vs_symbol:<3} | {opponent_abbreviation:<10} | {avg_ttfl:<12.2f}")
 
 def main():
     import argparse

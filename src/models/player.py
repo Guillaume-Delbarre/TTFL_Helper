@@ -1,21 +1,40 @@
 from datetime import datetime
+from typing import Dict, List, Optional
 
 class Player:
 
-    def __init__(self, player_id: int, name: str = "", team_id: int = None):
-        """Initialise un joueur avec son id, son nom et son équipe.
+    def __init__(
+        self,
+        player_id: int,
+        name: str = "",
+        team_id: Optional[int] = None,
+        team_abbreviation: str = "",
+        team_name: str = "",
+        position: str = "",
+        jersey_number: str = "",
+    ):
+        """Initialise un joueur avec son id, son nom, son équipe et d'autres informations.
 
         Args:
             player_id: ID unique du joueur utilisé par l'API.
             name: Nom complet du joueur.
             team_id: ID de l'équipe du joueur.
+            team_abbreviation: Abréviation de l'équipe (ex: "LAL").
+            team_name: Nom complet de l'équipe (ex: "Los Angeles Lakers").
+            position: Poste du joueur (ex: "F", "G", "C").
+            jersey_number: Numéro de maillot du joueur.
         """
         self.player_id = player_id
         self.name = name
         self.team_id = team_id
-        self.stats = []
-        self.scores = []
+        self.team_abbreviation = team_abbreviation
+        self.team_name = team_name
+        self.position = position
+        self.jersey_number = jersey_number
+        self.stats: List[Dict] = []
+        self.scores: List[float] = []
         self.is_sorted = True
+
 
     def add_ttfl_score(self, game_stats: Dict):
         """Calcule le score TTFL pour un match donné, et l'ajoute au score du joueur

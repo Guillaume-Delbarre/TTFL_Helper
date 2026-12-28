@@ -4,8 +4,7 @@ from datetime import datetime
 from src.utils.logger import logger
 from src.utils.config import NBA_SEASON, PLAYERS_JSON_PATH, GAMES_JSON_PATH, GAME_STATS_DIR, LAST_UPDATE_GAMES_FILE
 from src.utils.cache import save_to_cache, load_from_cache
-from nba_api.stats.static import players, teams
-from nba_api.stats.endpoints import leaguegamelog, boxscoretraditionalv3
+from nba_api.stats.endpoints import leaguegamelog, boxscoretraditionalv3, scheduleleaguev2, playerindex
 
 class NBAClient:
     """Client pour récupérer les données NBA"""
@@ -20,26 +19,48 @@ class NBAClient:
         logger.info(f"Initialisation du client NBA pour la saison {self.season}")
 
     def get_all_players_from_api(self) -> List[Dict]:
-        """Récupère tous les joueurs actifs de la saison via l'api.
+        """Récupère tous les joueurs actifs de la saison via l'API PlayerIndex.
 
         Returns:
             List[Dict]: Liste des joueurs avec leurs informations (id, nom, équipe, etc.).
         """
-        logger.info("Récupération de la liste des joueurs via l'api NBA")
-        try :
-            nba_players = players.get_active_players()
-            return nba_players
+        logger.info("Récupération de la liste des joueurs via l'API PlayerIndex.")
+        try:
+            # Récupère les données des joueurs
+            player_index_df = playerindex.PlayerIndex().get_data_frames()[0]
+
+            # Convertit en liste de dictionnaires
+            players_list = player_index_df.to_dict(orient="records")
+
+            # Filtre les joueurs actifs (ROSTER_STATUS = 'Active')
+            active_players = [
+                {
+                    "id": player["PERSON_ID"],
+                    "full_name": f"{player['PLAYER_FIRST_NAME']} {player['PLAYER_LAST_NAME']}",
+                    "first_name": player["PLAYER_FIRST_NAME"],
+                    "last_name": player["PLAYER_LAST_NAME"],
+                    "team_id": player["TEAM_ID"],
+                    "team_abbreviation": player["TEAM_ABBREVIATION"],
+                    "team_name": player["TEAM_NAME"],
+                    "position": player["POSITION"],
+                    "jersey_number": player["JERSEY_NUMBER"],
+                }
+                for player in players_list
+                if player["ROSTER_STATUS"] == 1 and pd.notna(player["TEAM_ID"])
+            ]
+
+            return active_players
         except Exception as e:
             logger.error(f"Erreur lors de la récupération des joueurs: {e}")
             return []
 
-    def get_all_players(self) -> list[Dict]:
+    def get_all_players(self) -> List[Dict]:
         """Récupère tous les joueurs actifs de la saison (avec cache).
 
         Returns:
             List[Dict]: Liste des joueurs avec leurs informations (id, nom, équipe, etc.).
         """
-        logger.info("Récupération de la liste des joueurs")
+        logger.info("Récupération de la liste des joueurs.")
 
         # Vérification si les joueurs sont déjà en cache
         cached_players = load_from_cache(PLAYERS_JSON_PATH)
@@ -48,10 +69,10 @@ class NBAClient:
             return cached_players
 
         # Sinon, récupère depuis l'API
-        else :
-            players_dict = self.get_all_players_from_api()
-            save_to_cache(players_dict, PLAYERS_JSON_PATH)
-            return players_dict
+        players_dict = self.get_all_players_from_api()
+        save_to_cache(players_dict, PLAYERS_JSON_PATH)
+        return players_dict
+
 
     def get_all_played_games_from_api(self) -> pd.DataFrame:
         """Récupère tous les matchs de la saison via l'api.
@@ -170,7 +191,7 @@ class NBAClient:
 
             # Sélectionne uniquement les colonnes utiles
             games = schedule[["homeTeam_teamId", "homeTeam_teamTricode", "awayTeam_teamId", "awayTeam_teamTricode", "gameDate", "gameId"]]
-
+ 
             return games
         except Exception as e:
             logger.error(f"Erreur lors de la récupération des matchs: {e}")
