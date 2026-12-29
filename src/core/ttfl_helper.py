@@ -33,6 +33,7 @@ class TTFLHelper:
         players_data = self.client.get_all_players()
         logger.info(f"Nombre de joueurs récupérés : {len(players_data)}")
 
+        # Initialise les joueurs
         for player_data in players_data:
             player_id = player_data["id"]
             name = player_data.get("full_name", "")
@@ -53,11 +54,56 @@ class TTFLHelper:
             )
             logger.debug(f"Joueur {player_id} ({name}) initialisé avec l'équipe {team_id}.")
 
-        # Récupère les matchs et les stats
+        # Récupère tous les matchs joués
         logger.info("Chargement des matchs...")
         games_df = self.client.get_all_played_games()
         logger.info(f"Nombre de matchs récupérés : {len(games_df)}")
 
+        # Crée un dictionnaire pour mapper les team_id aux dates des matchs
+        team_games = {}
+        for _, game in games_df.iterrows():
+            game_date = game["GAME_DATE"]
+            home_team_id = game["TEAM_ID"]  # TEAM_ID est l'équipe à domicile
+
+            # Ajoute la date du match pour l'équipe à domicile
+            if home_team_id not in team_games:
+                team_games[home_team_id] = set()
+            team_games[home_team_id].add(game_date)
+
+            # Pour l'équipe à l'extérieur, on utilise la colonne MATCHUP pour extraire l'abréviation
+            # Exemple : "LAL @ DEN" -> l'équipe à l'extérieur est "LAL"
+            matchup = game["MATCHUP"]
+            if " @ " in matchup:
+                away_team_abbreviation = matchup.split(" @ ")[0]
+                # On doit convertir l'abréviation en team_id
+                # Pour cela, on peut utiliser un dictionnaire de correspondance abréviation -> team_id
+                # ou récupérer les team_id depuis l'API teams.get_teams()
+                pass  # On va gérer cela plus bas
+
+        # Récupère la liste des équipes pour mapper les abréviations aux team_id
+        from nba_api.stats.static import teams
+        nba_teams = teams.get_teams()
+        team_abbreviation_to_id = {team["abbreviation"]: team["id"] for team in nba_teams}
+
+        # Re-parcourir les matchs pour ajouter les dates des matchs pour les équipes à l'extérieur
+        for _, game in games_df.iterrows():
+            game_date = game["GAME_DATE"]
+            matchup = game["MATCHUP"]
+            if " @ " in matchup:
+                away_team_abbreviation = matchup.split(" @ ")[0]
+                away_team_id = team_abbreviation_to_id.get(away_team_abbreviation)
+                if away_team_id:
+                    if away_team_id not in team_games:
+                        team_games[away_team_id] = set()
+                    team_games[away_team_id].add(game_date)
+
+        # Ajoute les dates des matchs de l'équipe pour chaque joueur
+        for player_id, player in self.players.items():
+            if player.team_id in team_games:
+                player.team_games_dates = team_games[player.team_id]
+                logger.debug(f"Joueur {player_id} : {len(player.team_games_dates)} matchs d'équipe enregistrés.")
+
+        # Ajoute les stats des joueurs pour chaque match
         for _, game in games_df.iterrows():
             game_id = game["GAME_ID"]
             game_date = game["GAME_DATE"]
@@ -208,13 +254,47 @@ class TTFLHelper:
                 })
 
         # Trie par moyenne TTFL décroissante
-        players_for_date.sort(key=lambda x: x["avg_ttfl"], reverse=True)
+        players_for_date.sort(key=lambda x: x["player"].last_10_avg, reverse=True)
 
         return players_for_date
 
+    def display_top_players(self, n_games: int = -1, top_n: int = 10) -> None:
+        """
+        Affiche les meilleurs joueurs classés par moyenne TTFL.
+        Inclut les moyennes sur les 5 et 10 derniers matchs.
+
+        Args:
+            n_games: Nombre de matchs à considérer pour la moyenne.
+            top_n: Nombre de joueurs à afficher.
+        """
+        top_players = self.get_top_players(n_games=n_games, top_n=top_n)
+
+        if not top_players:
+            print("Aucun joueur trouvé.")
+            return
+
+        if n_games == -1:
+            detail = "(sur tous les matchs de la saison)"
+        else:
+            detail = f"(sur les {n_games} derniers matchs)"
+
+        print(f"\n🏀 Top {top_n} joueurs par moyenne TTFL {detail} 🏀\n")
+        print(f"{'Rang':<5} | {'Joueur':<25} | {'Équipe':<6} | {'5 derniers':<10} | {'10 derniers':<10} | {'Moyenne TTFL':<12}")
+        print("-" * 90)
+
+        for idx, player_data in enumerate(top_players, 1):
+            player = player_data["player"]
+            avg_ttfl = player_data["avg_ttfl"]
+            player_name = f"{player.name}"
+            team_abbreviation = player.team_abbreviation if player.team_abbreviation else "N/A"
+            last_5_avg = f"{player.last_5_avg:.2f}" if player.last_5_avg else "N/A"
+            last_10_avg = f"{player.last_10_avg:.2f}" if player.last_10_avg else "N/A"
+
+            print(f"{idx:<5} | {player_name:<25} | {team_abbreviation:<6} | {last_5_avg:<10} | {last_10_avg:<10} | {avg_ttfl:<12.2f}")
+    
     def display_players_for_date(self, date: str = None, n_days: int = 7) -> None:
         """Affiche les 10 meilleurs joueurs pour chaque jour dans une plage de dates.
-        Inclut l'équipe du joueur et l'équipe adverse.
+        Inclut l'équipe du joueur, l'équipe adverse et les moyennes sur les 5 et 10 derniers matchs.
 
         Args:
             date: Date de début au format YYYY-MM-DD. Par défaut, aujourd'hui.
@@ -253,8 +333,8 @@ class TTFLHelper:
             top_10_players = players_for_date[:10]
 
             print(f"\n📅 Top 10 joueurs pour le {game_date} 📅\n")
-            print(f"{'Rang':<5} | {'Joueur':<25} | {'Équipe':<6} | {'vs':<3} | {'Adversaire':<10} | {'Moyenne TTFL':<12}")
-            print("-" * 80)
+            print(f"{'Rang':<5} | {'Joueur':<25} | {'Équipe':<6} | {'vs':<3} | {'Adversaire':<10} | {'5 derniers':<10} | {'10 derniers':<11} | {'Moyenne TTFL':<12}")
+            print("-" * 110)
 
             for idx, player_data in enumerate(top_10_players, 1):
                 player = player_data["player"]
@@ -263,11 +343,13 @@ class TTFLHelper:
                 team_abbreviation = player.team_abbreviation if player.team_abbreviation else "N/A"
                 opponent_abbreviation = player_data["opponent_abbreviation"]
                 home_or_away = player_data["home_or_away"]
+                last_5_avg = f"{player.last_5_avg:.2f}" if player.last_5_avg else "N/A"
+                last_10_avg = f"{player.last_10_avg:.2f}" if player.last_10_avg else "N/A"
 
                 # Affiche "vs" ou "@" en fonction de si le joueur est à domicile ou à l'extérieur
                 vs_symbol = "vs" if home_or_away == "home" else "@"
 
-                print(f"{idx:<5} | {player_name:<25} | {team_abbreviation:<6} | {vs_symbol:<3} | {opponent_abbreviation:<10} | {avg_ttfl:<12.2f}")
+                print(f"{idx:<5} | {player_name:<25} | {team_abbreviation:<6} | {vs_symbol:<3} | {opponent_abbreviation:<10} | {last_5_avg:<10} | {last_10_avg:<11} | {avg_ttfl:<12.2f}")
 
 def main():
     import argparse
